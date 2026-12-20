@@ -48,6 +48,20 @@
 #include "results.h"
 #include "state.h"
 
+/*
+ * accServer.exe writes INT32_MAX for a time nobody set: a session
+ * nobody lapped in, a car without a lap or a sector.  Readers of the
+ * results (ours, and tools built for the exe) take it as "no time";
+ * a 0 would read as a lap of 0:00.000, the fastest of all.
+ */
+#define RESULTS_NO_TIME	2147483647
+
+static int
+time_or_none(int32_t ms)
+{
+	return ms > 0 ? (int)ms : RESULTS_NO_TIME;
+}
+
 static void
 fprint_json_str(FILE *f, const char *s)
 {
@@ -326,9 +340,10 @@ results_write(struct Server *s)
 				    r->best_sectors_ms[j] < best_sec[j]))
 					best_sec[j] = r->best_sectors_ms[j];
 		}
-		fprintf(f, "    \"bestlap\": %d,\n", (int)best_lap);
+		fprintf(f, "    \"bestlap\": %d,\n", time_or_none(best_lap));
 		fprintf(f, "    \"bestSplits\": [%d, %d, %d],\n",
-		    (int)best_sec[0], (int)best_sec[1], (int)best_sec[2]);
+		    time_or_none(best_sec[0]), time_or_none(best_sec[1]),
+		    time_or_none(best_sec[2]));
 	}
 	/*
 	 * isWetSession is the declared-wet flag (FUN_14010ec60 reads a
@@ -468,7 +483,7 @@ results_write(struct Server *s)
 		    car->current_driver_index);
 		fprintf(f, "        \"timing\": {\n");
 		fprintf(f, "          \"lastLap\": %d,\n",
-		    car->race.last_lap_ms);
+		    time_or_none(car->race.last_lap_ms));
 		/*
 		 * lastSplits must reflect the splits of the most recently
 		 * completed lap.  Read from last_lap_splits_ms (snapshot
@@ -478,18 +493,22 @@ results_write(struct Server *s)
 		 * in-progress partial splits of the lap currently being
 		 * driven (e.g. [s0, s1, 0]) if dumped mid-lap.
 		 */
-		fprintf(f, "          \"lastSplits\": [%d, %d, %d],\n",
-		    car->race.last_lap_splits_ms[0],
-		    car->race.last_lap_splits_ms[1],
-		    car->race.last_lap_splits_ms[2]);
+		/* No lap yet: an empty list, as the exe has it. */
+		if (car->race.last_lap_ms <= 0)
+			fprintf(f, "          \"lastSplits\": [],\n");
+		else
+			fprintf(f, "          \"lastSplits\": [%d, %d, %d],\n",
+			    car->race.last_lap_splits_ms[0],
+			    car->race.last_lap_splits_ms[1],
+			    car->race.last_lap_splits_ms[2]);
 		fprintf(f, "          \"bestLap\": %d,\n",
-		    car->race.best_lap_ms);
+		    time_or_none(car->race.best_lap_ms));
 		fprintf(f, "          \"bestSplits\": [%d, %d, %d],\n",
-		    car->race.best_sectors_ms[0],
-		    car->race.best_sectors_ms[1],
-		    car->race.best_sectors_ms[2]);
+		    time_or_none(car->race.best_sectors_ms[0]),
+		    time_or_none(car->race.best_sectors_ms[1]),
+		    time_or_none(car->race.best_sectors_ms[2]));
 		fprintf(f, "          \"totalTime\": %d,\n",
-		    car->race.race_time_ms);
+		    time_or_none(car->race.race_time_ms));
 		fprintf(f, "          \"lapCount\": %d,\n",
 		    car->race.lap_count);
 		/*
@@ -499,12 +518,14 @@ results_write(struct Server *s)
 		 * set on a split event and reset to 0 on lap completion.
 		 */
 		{
-			int lsi = 0;
+			unsigned lsi = 0;
 			if (car->race.sector_ms[1] != 0)
 				lsi = 2;
 			else if (car->race.sector_ms[0] != 0)
 				lsi = 1;
-			fprintf(f, "          \"lastSplitId\": %d\n", lsi);
+			else if (car->race.last_lap_ms <= 0)
+				lsi = 4294967295u;	/* exe: no split ever */
+			fprintf(f, "          \"lastSplitId\": %u\n", lsi);
 		}
 		fprintf(f, "        },\n");
 		/*
