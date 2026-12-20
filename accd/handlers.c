@@ -250,6 +250,21 @@ green_relative_ms(const struct Server *s, const struct Conn *c, int32_t t)
  * an unverified hypothesis that the pcap evidence contradicts.
  */
 
+/*
+ * A time in accServer.exe's console form, M:SS:mmm, seconds and
+ * milliseconds padded (the exe writes "S1 3:05:542"): log scrapers read
+ * the fields at their width.
+ */
+static const char *
+kunos_time(char *buf, size_t sz, int ms)
+{
+	if (ms < 0)
+		ms = 0;
+	snprintf(buf, sz, "%d:%02d:%03d", ms / 60000, (ms / 1000) % 60,
+	    ms % 1000);
+	return buf;
+}
+
 int
 h_sector_split_bulk(struct Server *s, struct Conn *c,
     const unsigned char *body, size_t len)
@@ -325,6 +340,32 @@ h_sector_split_bulk(struct Server *s, struct Conn *c,
 	 */
 	if (sector_index < 3)
 		race->sector_ms[sector_index] = sector_time_ms;
+	/*
+	 * The exe's console line for a split inside the lap: "Lap  carId"
+	 * (two spaces), no lap time yet (INT32_MAX as M:S:mmm), the splits so
+	 * far.  Log scrapers take a car's sector times from it.
+	 */
+	if (sector_index < 2) {
+		char t[3][16];
+		int si;
+
+		for (si = 0; si <= sector_index; si++)
+			kunos_time(t[si], sizeof(t[si]), race->sector_ms[si]);
+		if (sector_index == 0)
+			log_kunos("Lap  carId %d, driverId %u, lapTime "
+			    "35791:23:647, timestampMS %d.000000, flags: %u, "
+			    "S1 %s, fuel 0.000000",
+			    s->cars[c->car_id].car_id,
+			    (unsigned)s->cars[c->car_id].current_driver_index,
+			    (int)clock_ms, (unsigned)car_field, t[0]);
+		else
+			log_kunos("Lap  carId %d, driverId %u, lapTime "
+			    "35791:23:647, timestampMS %d.000000, flags: %u, "
+			    "S1 %s, S2 %s, fuel 0.000000",
+			    s->cars[c->car_id].car_id,
+			    (unsigned)s->cars[c->car_id].current_driver_index,
+			    (int)clock_ms, (unsigned)car_field, t[0], t[1]);
+	}
 	/*
 	 * Split progress for the live 0x36 record.  The exe runs the split
 	 * clock through the same projection as the lap crossing
@@ -823,7 +864,7 @@ h_sector_split_single(struct Server *s, struct Conn *c,
 			int s3 = race->last_lap_splits_ms[2] < 0
 			    ? 0 : race->last_lap_splits_ms[2];
 			uint8_t didx = s->cars[c->car_id].current_driver_index;
-			char tail[64];
+			char tail[64], tl[16], t1[16], t2[16], t3[16];
 
 			tail[0] = '\0';
 			if (has_cut)
@@ -840,18 +881,17 @@ h_sector_split_single(struct Server *s, struct Conn *c,
 				    sizeof(tail) - strlen(tail) - 1);
 
 			log_kunos("Lap carId %d, driverId %u, "
-			    "lapTime %d:%d:%d, timestampMS %d.000000, "
-			    "flags: %u, "
-			    "S1 %d:%d:%d, S2 %d:%d:%d, S3 %d:%d:%d, "
+			    "lapTime %s, timestampMS %d.000000, "
+			    "flags: %u, S1 %s, S2 %s, S3 %s, "
 			    "fuel 0.000000%s",
 			    s->cars[c->car_id].car_id,
 			    (unsigned)didx,
-			    lm / 60000, (lm / 1000) % 60, lm % 1000,
+			    kunos_time(tl, sizeof(tl), lm),
 			    (int)lap_time,
 			    (unsigned)cf,
-			    s1 / 60000, (s1 / 1000) % 60, s1 % 1000,
-			    s2 / 60000, (s2 / 1000) % 60, s2 % 1000,
-			    s3 / 60000, (s3 / 1000) % 60, s3 % 1000,
+			    kunos_time(t1, sizeof(t1), s1),
+			    kunos_time(t2, sizeof(t2), s2),
+			    kunos_time(t3, sizeof(t3), s3),
 			    tail);
 		}
 
