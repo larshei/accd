@@ -169,6 +169,21 @@ track_zones_apply(struct Server *s)
 }
 
 /*
+ * A public multiplayer server in Kunos' sense: registered to the lobby,
+ * not a championship (CP) server and without a join password.  A server
+ * with a password stays private although it is listed in the lobby, as
+ * accServer.exe does: it keeps its maxCarSlots up to the private pit
+ * count, its forced entry list and its special event rules, and no
+ * rating cap applies.
+ */
+int
+server_is_public_mp(const struct Server *s)
+{
+	return s->register_to_lobby && !s->is_cp_server &&
+	    !s->is_cp_inv_server && s->password[0] == '\0';
+}
+
+/*
  * Return the pit box count for a track.  is_private selects the private
  * path (param_3 / +0xa080c) used for registerToLobby=0, isCPServer, and
  * isCPInvServer servers (FUN_1400214b0:75-81); public servers use param_2
@@ -840,8 +855,7 @@ server_validate_default_grid(struct Server *s, int car_id, int dgp)
 		return -1;
 	}
 	/* exe :632-637 — clamp to the track's private pit count. */
-	is_private = !s->register_to_lobby || s->is_cp_server ||
-	    s->is_cp_inv_server;
+	is_private = !server_is_public_mp(s);
 	pit = track_pit_count(s->track, is_private);
 	if (dgp > pit) {
 		/*

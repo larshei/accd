@@ -542,7 +542,7 @@ config_load(struct Server *s, const char *cfg_dir)
 		 * FUN_1400214b0 +0x202) keep their operator value, so private
 		 * boxes and competition servers are not silently reset to 10.
 		 */
-		if (s->register_to_lobby && !s->is_cp_server && !s->is_cp_inv_server) {
+		if (server_is_public_mp(s)) {
 			double rated = 10.0;
 			int cap;
 
@@ -610,8 +610,7 @@ config_load(struct Server *s, const char *cfg_dir)
 		 * based on registerToLobby=0 or isCPServer/isCPInvServer.
 		 */
 		{
-			int priv = !s->register_to_lobby ||
-			    s->is_cp_server || s->is_cp_inv_server;
+			int priv = !server_is_public_mp(s);
 			int pc = track_pit_count(s->track, priv);
 
 			if (s->max_car_slots > pc) {
@@ -1192,17 +1191,17 @@ config_load(struct Server *s, const char *cfg_dir)
 	 * formationLapType remap below because that remap gates on
 	 * force_entry_list.
 	 */
-	if (s->force_entry_list && s->register_to_lobby && !s->is_cp_server && !s->is_cp_inv_server) {
+	if (s->force_entry_list && server_is_public_mp(s)) {
 		log_warn("forceEntryList set but is a public server, "
 		    "disabling forceEntryList");
 		s->force_entry_list = 0;
 	}
-	if (!s->allow_auto_dq && s->register_to_lobby && !s->is_cp_server && !s->is_cp_inv_server) {
+	if (!s->allow_auto_dq && server_is_public_mp(s)) {
 		log_warn("allowAutoDQ is false but is a public server, "
 		    "forcing allowAutoDQ=1");
 		s->allow_auto_dq = 1;
 	}
-	if (s->dump_entry_list && s->register_to_lobby && !s->is_cp_server && !s->is_cp_inv_server) {
+	if (s->dump_entry_list && server_is_public_mp(s)) {
 		log_warn("dumpEntryList set but is a public server, "
 		    "disabling dumpEntryList");
 		s->dump_entry_list = 0;
@@ -1214,7 +1213,7 @@ config_load(struct Server *s, const char *cfg_dir)
 	 * an operator who set non-default eventRules.json fields on a public
 	 * server gets the same wire output as the exe.
 	 */
-	if (s->register_to_lobby && !s->is_cp_server && !s->is_cp_inv_server) {
+	if (server_is_public_mp(s)) {
 		if (s->driver_stint_time_s   != 0 ||
 		    s->mandatory_pit_count   != 0 ||
 		    s->max_total_driving_time_s != 0 ||
@@ -1237,8 +1236,8 @@ config_load(struct Server *s, const char *cfg_dir)
 	 * list.  Done here, after entrylist_load has set force_entry_list;
 	 * the unconditional 2 -> 3 remap is applied earlier at the read.
 	 */
-	if (s->formation_lap_type == 1 && s->register_to_lobby &&
-	    !s->is_cp_server && !s->is_cp_inv_server && !s->force_entry_list) {
+	if (s->formation_lap_type == 1 && server_is_public_mp(s) &&
+	    !s->force_entry_list) {
 		log_warn("formationLapType 1 (manual) forced to 3 on "
 		    "public-MP server");
 		s->formation_lap_type = 3;
