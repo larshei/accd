@@ -141,6 +141,13 @@ int	write_car_leaderboard_record(struct ByteBuf *bb,
 		const struct CarRaceState *race_src, int apply_results_tp);
 
 /*
+ * The penalty tail of a car's 0x36 record: wire code and value of
+ * its head unserved penalty (DQs first), 0 0 for none.
+ */
+void	leaderboard_penalty_tail(const struct PenaltyQueue *pq,
+		int is_archived, uint8_t *b0, uint8_t *b1);
+
+/*
  * Build the 0x4e SRV_RATING_SUMMARY body for every used car
  * (welcome trailer fan-out and the periodic broadcast use the
  * same shape).  bb is appended to; ownership stays with the

@@ -17,7 +17,9 @@
 #include <stdlib.h>
 #include <unistd.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <sys/prctl.h>
 #include <sys/syscall.h>
 #include <sys/socket.h>
@@ -49,7 +51,8 @@ landlock_path_beneath_add(int rfd, int path_fd, uint64_t mask)
  * setup failed.  Failure paths still log_warn with the specific
  * reason; the return value is for the sandbox_apply summary line. */
 static int
-apply_landlock(const char *cfg_dir, const char *results_dir)
+apply_landlock(const char *cfg_dir, const char *results_dir,
+    const char *read_path)
 {
 	struct landlock_ruleset_attr ra;
 	uint64_t mask;
@@ -109,6 +112,38 @@ apply_landlock(const char *cfg_dir, const char *results_dir)
 		else
 			added++;
 		close(fd);
+	}
+
+	/*
+	 * A file to read that may come later: its directory, for reading
+	 * files only.  Not counted in `added`: alone it would leave the
+	 * server without its cfg/ and results/.
+	 */
+	if (read_path != NULL) {
+		char dir[PATH_MAX];
+		char *slash;
+
+		if (strlen(read_path) < sizeof(dir)) {
+			snprintf(dir, sizeof(dir), "%s", read_path);
+			slash = strrchr(dir, '/');
+			if (slash == NULL)
+				snprintf(dir, sizeof(dir), ".");
+			else if (slash == dir)
+				dir[1] = '\0';
+			else
+				*slash = '\0';
+			fd = open(dir, O_PATH | O_CLOEXEC);
+			if (fd < 0)
+				log_warn("landlock open %s: %s", dir,
+				    strerror(errno));
+			else {
+				if (landlock_path_beneath_add(rfd, fd,
+				    LANDLOCK_ACCESS_FS_READ_FILE) < 0)
+					log_warn("landlock add %s: %s", dir,
+					    strerror(errno));
+				close(fd);
+			}
+		}
 	}
 
 	/*
@@ -257,7 +292,8 @@ apply_seccomp(void)
 #endif /* ACCD_HAVE_SECCOMP */
 
 void
-sandbox_apply(const char *cfg_dir, const char *results_dir)
+sandbox_apply(const char *cfg_dir, const char *results_dir,
+    const char *read_path)
 {
 	int landlock_ok = 0;
 	int seccomp_ok = 0;
@@ -265,9 +301,11 @@ sandbox_apply(const char *cfg_dir, const char *results_dir)
 	(void)mkdir(results_dir, 0755);
 
 #ifdef ACCD_HAVE_LANDLOCK
-	landlock_ok = (apply_landlock(cfg_dir, results_dir) == 0);
+	landlock_ok = (apply_landlock(cfg_dir, results_dir,
+	    read_path) == 0);
 #else
 	(void)cfg_dir;
+	(void)read_path;
 	log_warn("sandbox: landlock unavailable at build time");
 #endif
 
@@ -324,7 +362,8 @@ extern int pledge(const char *promises, const char *execpromises);
 extern int unveil(const char *path, const char *permissions);
 
 void
-sandbox_apply(const char *cfg_dir, const char *results_dir)
+sandbox_apply(const char *cfg_dir, const char *results_dir,
+    const char *read_path)
 {
 	/*
 	 * unveil(2) requires each path to exist when called, so
@@ -338,6 +377,8 @@ sandbox_apply(const char *cfg_dir, const char *results_dir)
 		log_warn("unveil %s: %s", cfg_dir, strerror(errno));
 	if (unveil(results_dir, "rwc") < 0)
 		log_warn("unveil %s: %s", results_dir, strerror(errno));
+	if (read_path != NULL && unveil(read_path, "r") < 0)
+		log_warn("unveil %s: %s", read_path, strerror(errno));
 	if (unveil(NULL, NULL) < 0)
 		log_warn("unveil lock: %s", strerror(errno));
 
@@ -350,10 +391,12 @@ sandbox_apply(const char *cfg_dir, const char *results_dir)
 #else /* macOS, FreeBSD without Capsicum wiring, etc. */
 
 void
-sandbox_apply(const char *cfg_dir, const char *results_dir)
+sandbox_apply(const char *cfg_dir, const char *results_dir,
+    const char *read_path)
 {
 	(void)cfg_dir;
 	(void)results_dir;
+	(void)read_path;
 	log_warn("sandbox: no platform support, running unconfined");
 }
 

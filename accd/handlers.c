@@ -51,6 +51,7 @@
 #include <math.h>
 
 #include "bcast.h"
+#include "bdr.h"
 #include "chat.h"
 #include "handlers.h"
 #include "handshake.h"
@@ -166,6 +167,7 @@ h_lap_completed(struct Server *s, struct Conn *c,
 	log_info("SA contact: conn=%u reporter=%u target=%u ts=%d qual=%u",
 	    (unsigned)c->conn_id, (unsigned)reporter_car_id,
 	    (unsigned)target_car_id, (int)timestamp, (unsigned)quality);
+	bdr_contact(reporter_car_id, target_car_id, quality);
 
 	/*
 	 * Pure relay — no race state mutation.  The contact event is
@@ -1048,6 +1050,8 @@ h_chat(struct Server *s, struct Conn *c,
 		goto out;
 	}
 	handled = chat_process(s, c, text);
+	if (handled == 0)
+		bdr_number_sender(s, c, sender, sizeof(sender));
 	if (handled == 0) {
 		/*
 		 * Relay the message as received. The exe does not cap it:
@@ -1068,13 +1072,21 @@ h_chat(struct Server *s, struct Conn *c,
 		 * /resetWeekend) keep their 4 / 5 codes; only the player-
 		 * relay path moves to 0.
 		 */
+		/*
+		 * A driver's `!` command (ACC_HOOK_HIDE_COMMANDS) goes
+		 * back to them alone; the agent reads it in its events.
+		 */
 		if (wr_u8(&out, SRV_CHAT_OR_STATE) == 0 &&
 		    wr_str_a(&out, sender) == 0 &&
 		    wr_str_a(&out, text) == 0 &&
 		    wr_i32(&out, client_ts_ms) == 0 &&
-		    wr_u8(&out, 0) == 0)
-			(void)bcast_all(s, out.data, out.wpos,
-			    BCAST_EXCEPT_NONE);
+		    wr_u8(&out, 0) == 0) {
+			if (bdr_hides(text))
+				(void)bcast_send_one(c, out.data, out.wpos);
+			else
+				(void)bcast_all(s, out.data, out.wpos,
+				    BCAST_EXCEPT_NONE);
+		}
 		bb_free(&out);
 	}
 out:
@@ -1110,6 +1122,7 @@ h_car_system_update(struct Server *s, struct Conn *c,
 		return 0;
 	}
 	s->cars[c->car_id].last_sys_data = sys_data;
+	bdr_state(car_id, body + 3);
 	log_info("car system: car=%u data=%016llx",
 	    (unsigned)car_id, (unsigned long long)sys_data);
 
@@ -1198,6 +1211,7 @@ h_car_location_update(struct Server *s, struct Conn *c,
 	}
 	log_info("car location: car=%u loc=%u",
 	    (unsigned)car_id, (unsigned)location);
+	bdr_pit(car_id, location);
 
 	/*
 	 * Phase 9 auto-penalty: pit-speeding detection.
@@ -1286,6 +1300,8 @@ h_out_of_track(struct Server *s, struct Conn *c,
 		    c->car_id);
 		return 0;
 	}
+	/* Every one, forced or latched too, as the client sent it. */
+	bdr_off(s->cars[c->car_id].car_id, force, (uint32_t)ts_raw);
 	/*
 	 * accServer.exe FUN_1400142f0 case 0x3d bails on `force != 0`
 	 * and gates on a per-car off-track latch: bit 0 of the lap-states
@@ -1746,6 +1762,7 @@ h_damage_zones(struct Server *s, struct Conn *c,
 	 * late joiners render with the same damage the live peers
 	 * already see. */
 	memcpy(s->cars[c->car_id].race.damage, zones, sizeof(zones));
+	bdr_damage(s->cars[c->car_id].car_id, zones);
 	log_info("damage zones: car=%d [%u,%u,%u,%u,%u]",
 	    c->car_id, zones[0], zones[1], zones[2], zones[3], zones[4]);
 

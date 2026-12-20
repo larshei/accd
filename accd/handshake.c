@@ -837,6 +837,96 @@ hs_echo_derive_cup(struct Conn *c, size_t remaining, uint8_t driver_category)
 }
 
 /*
+ * The per-car penalty tail of a 0x36 record (car+0x200/+0x201): the
+ * wire code of the head unserved penalty and its value, DQs first.
+ * Shared by the record writer and the events file (bdr.c).
+ */
+void
+leaderboard_penalty_tail(const struct PenaltyQueue *pq, int is_archived,
+    uint8_t *b0p, uint8_t *b1p)
+{
+	uint8_t b0 = 0, b1 = 0;
+	int pi;
+
+	for (pi = pq->count - 1; pi >= 0; pi--) {
+		if (pq->slots[pi].served)
+			continue;
+		if (pq->slots[pi].kind != PEN_DQ)
+			continue;
+		/*
+		 * DQ entries are always visible in the tail, even
+		 * when our model has them marked pending=1 (e.g. a
+		 * server-side DQ from TP-accumulation overflow or
+		 * ladder force=1 that h_report_penalty's loop has
+		 * lumped under pending alongside the client-reported
+		 * entries).  The pending filter only applies to the
+		 * non-DQ scan below.
+		 */
+		b0 = (uint8_t)penalty_wire_value(
+		    pq->slots[pi].kind, pq->slots[pi].reason);
+		/*
+		 * Tail b1 is the entry's laps_remaining verbatim.
+		 * Kunos's `list at param_1+0x30` stores the original
+		 * 0x41 value when an entry is fresh and resets it to
+		 * 0 on an overwrite — accd mirrors that by setting
+		 * laps_remaining at materialise time (per-entry
+		 * value for direct reports; counter/100 for the
+		 * TP-accumulation auto-DQ; explicit 0-reset in the
+		 * penalty_enqueue dedup path).  The earlier
+		 * count==1 clamp was an over-approximation that
+		 * forced b1=0 in every multi-entry case, which broke
+		 * the TP-then-admin-DQ scenario (kunos `13 03`,
+		 * accd `13 00`).
+		 */
+		b1 = (uint8_t)pq->slots[pi].laps_remaining;
+		break;
+	}
+	if (b0 == 0) {
+		for (pi = pq->count - 1; pi >= 0; pi--) {
+			if (pq->slots[pi].served)
+				continue;
+			/*
+			 * Admin chat-issued penalties DO surface in the
+			 * per-car tail.  Kunos pcap (1-min race, admin
+			 * /dt 911, 2026-06-20) shows b0/b1 = 0f 03
+			 * (wire 15 = RaceControl DT, value 3) the moment
+			 * the /dt lands, persisting to the race-end 0x3e.
+			 * The tail is built from the PenaltySheet
+			 * (+0x58/+0x59) that FUN_140125f50 populates, not
+			 * from a separately pushed Penalty object, so it
+			 * is not empty for fresh admin entries.  Only the
+			 * active_pen prefix and pq_emit list stay at 0
+			 * for admin entries (kunos leaves those
+			 * untouched); those skips remain above.
+			 */
+			/*
+			 * Archived-session emit only: hide pending
+			 * (client-0x41) entries.  In the current
+			 * session the tail follows the latest report
+			 * (cat17 test in P: pending DT shows wire 33),
+			 * but an older session's archived state must
+			 * not surface a penalty that didn't exist
+			 * yet (race-end 0x3e[1] P section).
+			 *
+			 * Race-end-converted entries STAY visible in
+			 * the current-session tail of 0x3e results —
+			 * kunos pcap shows the original DT wire +
+			 * value 3 in the post-conversion 0x3e tail.
+			 */
+			if (pq->slots[pi].pending && is_archived)
+				continue;
+			b0 = (uint8_t)penalty_wire_value(
+			    pq->slots[pi].kind,
+			    pq->slots[pi].reason);
+			b1 = (uint8_t)pq->slots[pi].laps_remaining;
+			break;
+		}
+	}
+	*b0p = b0;
+	*b1p = b1;
+}
+
+/*
  * Per-car leaderboard record, byte-exact to FUN_140034210 in
  * accServer.exe.  Extracted from write_leaderboard_section so the
  * 0x56 garage reply can append a single-car record at its tail the
@@ -1308,83 +1398,9 @@ write_car_leaderboard_record(struct ByteBuf *bb,
 		 * Implementation: scan from back twice — first for a DQ
 		 * entry, fall back to the latest non-DQ if none found.
 		 */
-		uint8_t b0 = 0, b1 = 0;
-		int pi;
+		uint8_t b0, b1;
 
-		for (pi = pq->count - 1; pi >= 0; pi--) {
-			if (pq->slots[pi].served)
-				continue;
-			if (pq->slots[pi].kind != PEN_DQ)
-				continue;
-			/*
-			 * DQ entries are always visible in the tail, even
-			 * when our model has them marked pending=1 (e.g. a
-			 * server-side DQ from TP-accumulation overflow or
-			 * ladder force=1 that h_report_penalty's loop has
-			 * lumped under pending alongside the client-reported
-			 * entries).  The pending filter only applies to the
-			 * non-DQ scan below.
-			 */
-			b0 = (uint8_t)penalty_wire_value(
-			    pq->slots[pi].kind, pq->slots[pi].reason);
-			/*
-			 * Tail b1 is the entry's laps_remaining verbatim.
-			 * Kunos's `list at param_1+0x30` stores the original
-			 * 0x41 value when an entry is fresh and resets it to
-			 * 0 on an overwrite — accd mirrors that by setting
-			 * laps_remaining at materialise time (per-entry
-			 * value for direct reports; counter/100 for the
-			 * TP-accumulation auto-DQ; explicit 0-reset in the
-			 * penalty_enqueue dedup path).  The earlier
-			 * count==1 clamp was an over-approximation that
-			 * forced b1=0 in every multi-entry case, which broke
-			 * the TP-then-admin-DQ scenario (kunos `13 03`,
-			 * accd `13 00`).
-			 */
-			b1 = (uint8_t)pq->slots[pi].laps_remaining;
-			break;
-		}
-		if (b0 == 0) {
-			for (pi = pq->count - 1; pi >= 0; pi--) {
-				if (pq->slots[pi].served)
-					continue;
-				/*
-				 * Admin chat-issued penalties DO surface in the
-				 * per-car tail.  Kunos pcap (1-min race, admin
-				 * /dt 911, 2026-06-20) shows b0/b1 = 0f 03
-				 * (wire 15 = RaceControl DT, value 3) the moment
-				 * the /dt lands, persisting to the race-end 0x3e.
-				 * The tail is built from the PenaltySheet
-				 * (+0x58/+0x59) that FUN_140125f50 populates, not
-				 * from a separately pushed Penalty object, so it
-				 * is not empty for fresh admin entries.  Only the
-				 * active_pen prefix and pq_emit list stay at 0
-				 * for admin entries (kunos leaves those
-				 * untouched); those skips remain above.
-				 */
-				/*
-				 * Archived-session emit only: hide pending
-				 * (client-0x41) entries.  In the current
-				 * session the tail follows the latest report
-				 * (cat17 test in P: pending DT shows wire 33),
-				 * but an older session's archived state must
-				 * not surface a penalty that didn't exist
-				 * yet (race-end 0x3e[1] P section).
-				 *
-				 * Race-end-converted entries STAY visible in
-				 * the current-session tail of 0x3e results —
-				 * kunos pcap shows the original DT wire +
-				 * value 3 in the post-conversion 0x3e tail.
-				 */
-				if (pq->slots[pi].pending && is_archived)
-					continue;
-				b0 = (uint8_t)penalty_wire_value(
-				    pq->slots[pi].kind,
-				    pq->slots[pi].reason);
-				b1 = (uint8_t)pq->slots[pi].laps_remaining;
-				break;
-			}
-		}
+		leaderboard_penalty_tail(pq, is_archived, &b0, &b1);
 		if (wr_u8(bb, b0) < 0) return -1;
 		if (wr_u8(bb, b1) < 0) return -1;
 	}

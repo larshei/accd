@@ -9,6 +9,7 @@ PROG =		accd
 OBJS =		main.o \
 		bans.o \
 		bcast.o \
+		bdr.o \
 		chat.o \
 		config.o \
 		console.o \
@@ -138,9 +139,11 @@ depend:
 
 # --- header deps begin ---
 main.o: main.c bans.h state.h io.h lobby.h msg.h ratings.h config.h \
- console.h dispatch.h bcast.h chat.h lan.h log.h net.h sandbox.h tick.h
+ console.h dispatch.h bcast.h bdr.h chat.h lan.h log.h net.h sandbox.h tick.h
 bans.o: bans.c bans.h state.h io.h lobby.h msg.h log.h
-bcast.o: bcast.c bcast.h state.h io.h lobby.h msg.h log.h
+bcast.o: bcast.c bcast.h bdr.h state.h io.h lobby.h msg.h log.h
+bdr.o: bdr.c bcast.h state.h io.h lobby.h msg.h bdr.h handshake.h log.h \
+ prim.h
 chat.o: chat.c bans.h state.h io.h lobby.h msg.h bcast.h chat.h \
  entrylist.h handlers.h handshake.h log.h penalty.h prim.h session.h \
  weather.h
@@ -148,11 +151,11 @@ config.o: config.c config.h state.h io.h lobby.h msg.h entrylist.h json.h \
  log.h prim.h weather.h
 console.o: console.c chat.h state.h io.h lobby.h msg.h console.h log.h \
  penalty.h session.h
-dispatch.o: dispatch.c bcast.h state.h io.h lobby.h msg.h dispatch.h \
+dispatch.o: dispatch.c bcast.h bdr.h state.h io.h lobby.h msg.h dispatch.h \
  handlers.h handshake.h log.h prim.h smpr.h tick.h
 entrylist.o: entrylist.c entrylist.h state.h io.h lobby.h msg.h json.h \
  log.h prim.h results.h
-handlers.o: handlers.c bcast.h state.h io.h lobby.h msg.h chat.h \
+handlers.o: handlers.c bcast.h bdr.h state.h io.h lobby.h msg.h chat.h \
  handlers.h handshake.h log.h penalty.h prim.h ratings.h results.h \
  session.h tick.h
 handshake.o: handshake.c bcast.h state.h io.h lobby.h msg.h ratings.h \
@@ -181,7 +184,7 @@ smpr.o: smpr.c bcast.h state.h io.h lobby.h msg.h log.h monitor.h pb.h \
  prim.h smpr.h
 state.o: state.c bcast.h state.h io.h lobby.h msg.h ratings.h handlers.h \
  log.h prim.h results.h session.h smpr.h tick.h
-tick.o: tick.c bcast.h state.h io.h lobby.h msg.h chat.h ratings.h \
+tick.o: tick.c bcast.h bdr.h state.h io.h lobby.h msg.h chat.h ratings.h \
  handshake.h log.h penalty.h prim.h entrylist.h results.h session.h \
  smpr.h tick.h handlers.h weather.h
 weather.o: weather.c io.h log.h msg.h prim.h state.h lobby.h weather.h
@@ -192,7 +195,8 @@ probe: probe.c
 
 # Unit tests: each tests/<name>.c is linked against every object but
 # main.o, with the same flags and libraries as accd itself.
-UNITTESTS =	tests/test_bop \
+UNITTESTS =	tests/test_bdr \
+		tests/test_bop \
 		tests/test_car_reuse \
 		tests/test_chat_sender \
 		tests/test_disconnect_notify \
@@ -209,6 +213,9 @@ TESTOBJS =	${OBJS:main.o=}
 UNITTEST_LINK =	OPTLIBS=$$(${ACCD_OPTLIBS}); \
 		${CC} ${ACCD_CFLAGS} ${CFLAGS} -I. ${ACCD_LDFLAGS} ${LDFLAGS} \
 		    -o $@ $@.c ${TESTOBJS} ${ACCD_LIBS} $$OPTLIBS ${LIBS}
+
+tests/test_bdr: tests/test_bdr.c ${TESTOBJS}
+	@${UNITTEST_LINK}
 
 tests/test_bop: tests/test_bop.c ${TESTOBJS}
 	@${UNITTEST_LINK}
@@ -262,6 +269,7 @@ tests/test_standings: tests/test_standings.c ${TESTOBJS}
 #     any of the 11 sections to EOF (this is what flagged the 84 B
 #     TrackConditions overrun the smoke test alone missed)
 test: ${PROG} ${UNITTESTS}
+	tests/test_bdr
 	tests/test_bop
 	tests/test_car_reuse
 	tests/test_chat_sender
@@ -275,6 +283,7 @@ test: ${PROG} ${UNITTESTS}
 	tests/test_quali_overtime
 	tests/test_results_dump
 	tests/test_standings
+	python3 tests/smoke_bdr.py
 	python3 tests/smoke_car_reuse.py
 	python3 tests/smoke_chat_length.py
 	python3 tests/smoke_admin_redaction.py
