@@ -183,6 +183,18 @@ server_is_public_mp(const struct Server *s)
 	    !s->is_cp_inv_server && s->password[0] == '\0';
 }
 
+/* 1 if steam_id (as the handshake has it) is a playerID of entrylist.json. */
+int
+server_is_listed(const struct Server *s, const char *steam_id)
+{
+	int i;
+
+	for (i = 0; i < s->nlisted; i++)
+		if (strcmp(s->listed_ids[i], steam_id) == 0)
+			return 1;
+	return 0;
+}
+
 /*
  * Return the pit box count for a track.  is_private selects the private
  * path (param_3 / +0xa080c) used for registerToLobby=0, isCPServer, and
