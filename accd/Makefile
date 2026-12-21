@@ -28,6 +28,7 @@ OBJS =		main.o \
 		penalty.o \
 		prim.o \
 		ratings.o \
+		relay_clock.o \
 		results.o \
 		sandbox.o \
 		session.o \
@@ -206,6 +207,7 @@ UNITTESTS =	tests/test_bdr \
 		tests/test_penalty_queue \
 		tests/test_race_finish \
 		tests/test_race_progress \
+		tests/test_relay_clock \
 		tests/test_quali_overtime \
 		tests/test_results_dump \
 		tests/test_standings
@@ -247,6 +249,9 @@ tests/test_race_finish: tests/test_race_finish.c ${TESTOBJS}
 tests/test_race_progress: tests/test_race_progress.c ${TESTOBJS}
 	@${UNITTEST_LINK}
 
+tests/test_relay_clock: tests/test_relay_clock.c ${TESTOBJS}
+	@${UNITTEST_LINK}
+
 tests/test_quali_overtime: tests/test_quali_overtime.c ${TESTOBJS}
 	@${UNITTEST_LINK}
 
@@ -280,6 +285,7 @@ test: ${PROG} ${UNITTESTS}
 	tests/test_penalty_queue
 	tests/test_race_finish
 	tests/test_race_progress
+	tests/test_relay_clock
 	tests/test_quali_overtime
 	tests/test_results_dump
 	tests/test_standings

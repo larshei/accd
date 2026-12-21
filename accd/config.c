@@ -384,6 +384,18 @@ config_load(struct Server *s, const char *cfg_dir)
 		    s->do_driver_swap_broadcast);
 		s->latency_mode = (uint8_t)json_obj_get_int(settings,
 		    "latencyStrategy", s->latency_mode);
+		{
+			const char *rc = getenv("ACCD_RELAY_CLOCK");
+			int mode = relay_clock_parse(rc);
+
+			if (mode < 0) {
+				log_warn("ACCD_RELAY_CLOCK=%s: not last, pivot "
+				    "or steady; last", rc);
+				mode = RELAY_CLOCK_LAST;
+			}
+			s->relay_clock = (uint8_t)mode;
+			log_info("relay clock: %s", relay_clock_name(s->relay_clock));
+		}
 		s->config_version = (uint32_t)json_obj_get_int(settings,
 		    "configVersion", (int)s->config_version);
 		log_info("settings.json: configVersion=%u "

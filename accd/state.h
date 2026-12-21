@@ -105,6 +105,10 @@ mono_ms(void)
  * the exe keeps all of one: the LAN reply caps a string at 254 code
  * points, which in UTF-8 is at most 1016 bytes.
  */
+#define RELAY_CLOCK_LAST	0
+#define RELAY_CLOCK_PIVOT	1
+#define RELAY_CLOCK_STEADY	2
+#define RELAY_OFF_SLOTS		5
 #define ACC_MAX_SERVER_NAME_LEN	1024
 #define ACC_TRACK_NAME_LEN	48
 #define ACC_MAX_SESSIONS	16
@@ -955,6 +959,9 @@ struct Conn {
 						 * at ~18 Hz so the pivot is never
 						 * more than ~55 ms stale). */
 	uint32_t	last_udp_server_ms;
+	/* relay_clock.c: per second, the smallest arrival - client_ts. */
+	int64_t		relay_off_min[RELAY_OFF_SLOTS];
+	uint64_t	relay_off_sec[RELAY_OFF_SLOTS];
 	uint64_t	last_keepalive_ms;	/* mono_ms of last 0x14 sent to
 						 * this conn; 0 = never.  Exe
 						 * FUN_140041e80 uses a per-conn
@@ -1060,6 +1067,7 @@ struct Server {
 	uint8_t		log_bandwidth;
 	uint8_t		log_qos;
 	uint8_t		latency_mode;
+	uint8_t		relay_clock;		/* RELAY_CLOCK_*, ACCD_RELAY_CLOCK */
 	char		server_name[ACC_MAX_SERVER_NAME_LEN];
 	char		password[64];
 	char		admin_password[64];
@@ -1382,6 +1390,13 @@ int	server_is_listed(const struct Server *s, const char *steam_id);
 int	track_known(const char *track);
 void	track_random_pick(struct Server *s);
 int64_t	conn_clock_offset(const struct Server *s, const struct Conn *c);
+
+/* relay_clock.c: a relayed car's timestamp in the receiver's clock. */
+int	relay_clock_parse(const char *name);
+const char *relay_clock_name(uint8_t mode);
+void	relay_clock_note(struct Conn *c, uint32_t client_ts, uint64_t now_ms);
+int32_t	relay_clock_delta(const struct Server *s, const struct Conn *sender,
+	    const struct Conn *peer, uint64_t now_ms);
 
 /* Allocate a new Conn for an accepted fd.  Returns NULL on full. */
 struct Conn *
