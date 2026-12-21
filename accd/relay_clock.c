@@ -23,6 +23,11 @@
  *           arrival - client_ts of the last RELAY_OFF_SLOTS seconds
  *           (the packet that came as fast as any), less half its best
  *           round trip: no arrival jitter, the latencies taken out.
+ *   avg     each game's offset as the mean arrival - client_ts of its
+ *           last RELAY_AVG_PACKETS packets, kept as a running sum, less
+ *           half its average round trip.  Jitter averages out; a packet
+ *           late by L moves it by L / RELAY_AVG_PACKETS while in the
+ *           window.
  */
 
 #define _POSIX_C_SOURCE 200809L
@@ -34,7 +39,7 @@
 
 #include "state.h"
 
-static const char *const names[] = { "last", "pivot", "steady" };
+static const char *const names[] = { "last", "pivot", "steady", "avg" };
 
 int
 relay_clock_parse(const char *name)
@@ -67,6 +72,27 @@ relay_clock_note(struct Conn *c, uint32_t client_ts, uint64_t now_ms)
 		c->relay_off_min[slot] = off;
 	} else if (off < c->relay_off_min[slot])
 		c->relay_off_min[slot] = off;
+
+	/* The running sum: the newest in, the oldest out once full. */
+	if (c->relay_avg_count == RELAY_AVG_PACKETS)
+		c->relay_avg_sum -= c->relay_avg_ring[c->relay_avg_next];
+	else
+		c->relay_avg_count++;
+	c->relay_avg_ring[c->relay_avg_next] = off;
+	c->relay_avg_sum += off;
+	c->relay_avg_next = (uint8_t)((c->relay_avg_next + 1) %
+	    RELAY_AVG_PACKETS);
+}
+
+/* The mean arrival - client_ts of the last packets, or 0 with none. */
+static int
+avg_offset(const struct Conn *c, int64_t *out)
+{
+	if (c->relay_avg_count == 0)
+		return 0;
+	*out = c->relay_avg_sum / c->relay_avg_count -
+	    (int64_t)(c->avg_rtt_ms / 2);
+	return 1;
 }
 
 /* The smallest arrival - client_ts of the window, or 0 with none. */
@@ -108,6 +134,10 @@ relay_clock_delta(const struct Server *s, const struct Conn *sender,
 		/* Until a packet of each is in the window: as last. */
 		if (steady_offset(sender, now_ms, &off_s) &&
 		    steady_offset(peer, now_ms, &off_p))
+			return (int32_t)(off_p - off_s);
+		break;
+	case RELAY_CLOCK_AVG:
+		if (avg_offset(sender, &off_s) && avg_offset(peer, &off_p))
 			return (int32_t)(off_p - off_s);
 		break;
 	default:

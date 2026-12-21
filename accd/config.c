@@ -389,8 +389,8 @@ config_load(struct Server *s, const char *cfg_dir)
 			int mode = relay_clock_parse(rc);
 
 			if (mode < 0) {
-				log_warn("ACCD_RELAY_CLOCK=%s: not last, pivot "
-				    "or steady; last", rc);
+				log_warn("ACCD_RELAY_CLOCK=%s: not last, pivot, "
+				    "steady or avg; last", rc);
 				mode = RELAY_CLOCK_LAST;
 			}
 			s->relay_clock = (uint8_t)mode;

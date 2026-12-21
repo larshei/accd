@@ -108,7 +108,9 @@ mono_ms(void)
 #define RELAY_CLOCK_LAST	0
 #define RELAY_CLOCK_PIVOT	1
 #define RELAY_CLOCK_STEADY	2
+#define RELAY_CLOCK_AVG		3
 #define RELAY_OFF_SLOTS		5
+#define RELAY_AVG_PACKETS	8
 #define ACC_MAX_SERVER_NAME_LEN	1024
 #define ACC_TRACK_NAME_LEN	48
 #define ACC_MAX_SESSIONS	16
@@ -962,6 +964,11 @@ struct Conn {
 	/* relay_clock.c: per second, the smallest arrival - client_ts. */
 	int64_t		relay_off_min[RELAY_OFF_SLOTS];
 	uint64_t	relay_off_sec[RELAY_OFF_SLOTS];
+	/* relay_clock.c avg: the last packets' arrival - client_ts. */
+	int64_t		relay_avg_ring[RELAY_AVG_PACKETS];
+	int64_t		relay_avg_sum;
+	uint8_t		relay_avg_count;
+	uint8_t		relay_avg_next;
 	uint64_t	last_keepalive_ms;	/* mono_ms of last 0x14 sent to
 						 * this conn; 0 = never.  Exe
 						 * FUN_140041e80 uses a per-conn

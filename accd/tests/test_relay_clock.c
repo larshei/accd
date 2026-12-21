@@ -1,9 +1,11 @@
 /*
  * A relayed car's timestamp in the receiver's clock (relay_clock.c):
  * two games whose clocks are 7 s apart, their packets 20 and 40 ms on
- * the way, sent at their own 55 ms pace.  `steady` has the 7 s exactly,
- * `pivot` within the latencies' difference, `last` off by however far
- * apart the two latest packets came; an unknown mode name is refused.
+ * the way, sent at their own 55 ms pace.  `steady` and `avg` have the 7 s
+ * exactly, `pivot` within the latencies' difference, `last` off by
+ * however far apart the two latest packets came.  A packet 380 ms late
+ * leaves `steady` where it was and moves `avg` by an eighth of it.  An
+ * unknown mode name is refused.
  */
 
 #define _POSIX_C_SOURCE 200809L
@@ -56,14 +58,15 @@ main(void)
 	expect("parse pivot", relay_clock_parse("pivot"), RELAY_CLOCK_PIVOT, 0);
 	expect("parse STEADY", relay_clock_parse("STEADY"),
 	    RELAY_CLOCK_STEADY, 0);
+	expect("parse avg", relay_clock_parse("avg"), RELAY_CLOCK_AVG, 0);
 	expect("parse other", relay_clock_parse("fast"), -1, 0);
 
 	/* Nothing heard yet: no delta. */
 	s->relay_clock = RELAY_CLOCK_STEADY;
 	expect("none yet", relay_clock_delta(s, a, b, 1000000), 0, 0);
 
-	a->best_rtt_ms = 40;
-	b->best_rtt_ms = 80;
+	a->best_rtt_ms = a->avg_rtt_ms = 40;
+	b->best_rtt_ms = b->avg_rtt_ms = 80;
 	/* a behind by 10 s, b by 3 s: a's clock - b's = -7000. */
 	for (t = 1000000; t < 1003000; t += 55) {
 		arrive(a, t, 10000, 20);
@@ -80,14 +83,20 @@ main(void)
 		expect("pivot", relay_clock_delta(s, a, b, t + 71), -7000, 20);
 		s->relay_clock = RELAY_CLOCK_STEADY;
 		expect("steady", relay_clock_delta(s, a, b, t + 71), -7000, 0);
+		s->relay_clock = RELAY_CLOCK_AVG;
+		expect("avg", relay_clock_delta(s, a, b, t + 71), -7000, 0);
 	}
 	/* The packets' 31 ms apart is in last's delta. */
 	expect("last off by the gap", worst_last, 31, 0);
 
-	/* A late packet does not move steady. */
+	/* A late packet does not move steady; avg by 380 / 8. */
 	arrive(a, t, 10000, 400);
+	s->relay_clock = RELAY_CLOCK_STEADY;
 	expect("steady after a late one", relay_clock_delta(s, a, b, t + 400),
 	    -7000, 0);
+	s->relay_clock = RELAY_CLOCK_AVG;
+	expect("avg after a late one", relay_clock_delta(s, a, b, t + 400),
+	    -7047, 1);
 
 	if (!failed)
 		printf("test_relay_clock: ok\n");
