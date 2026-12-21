@@ -15,7 +15,7 @@
  *   last    each game's clock from its latest UDP packet.  The two
  *           packets came up to a car-update interval apart (55 ms at
  *           18 Hz), and the gap is in delta, changing with every update.
- *           The default, as before.
+ *           What accd did before these modes.
  *   pivot   the same packets, each clock taken back to the moment the
  *           other was had (its arrival): what is left is the difference
  *           of the two one-way latencies of those packets.
@@ -23,6 +23,10 @@
  *           arrival - client_ts of the last RELAY_OFF_SLOTS seconds
  *           (the packet that came as fast as any), less half its best
  *           round trip: no arrival jitter, the latencies taken out.
+ *           The default: Kunos' server behaves the same (a race
+ *           replayed against both, 2026-12-21: within 1 ms median,
+ *           4 ms p90; jitter p99 5 ms Kunos, 1 ms steady, 28 ms avg and
+ *           pivot, 508 ms last).
  *   avg     each game's offset as the mean arrival - client_ts of its
  *           last RELAY_AVG_PACKETS packets, kept as a running sum, less
  *           half its average round trip.  Jitter averages out; a packet
@@ -47,7 +51,7 @@ relay_clock_parse(const char *name)
 	unsigned i;
 
 	if (name == NULL || *name == '\0')
-		return RELAY_CLOCK_LAST;
+		return RELAY_CLOCK_STEADY;
 	for (i = 0; i < sizeof(names) / sizeof(names[0]); i++)
 		if (strcasecmp(name, names[i]) == 0)
 			return (int)i;

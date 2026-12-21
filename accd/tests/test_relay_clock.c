@@ -54,7 +54,9 @@ main(void)
 
 	if (s == NULL || a == NULL || b == NULL)
 		return 1;
-	expect("parse empty", relay_clock_parse(""), RELAY_CLOCK_LAST, 0);
+	expect("parse empty", relay_clock_parse(""), RELAY_CLOCK_STEADY, 0);
+	expect("parse unset", relay_clock_parse(NULL), RELAY_CLOCK_STEADY, 0);
+	expect("parse last", relay_clock_parse("last"), RELAY_CLOCK_LAST, 0);
 	expect("parse pivot", relay_clock_parse("pivot"), RELAY_CLOCK_PIVOT, 0);
 	expect("parse STEADY", relay_clock_parse("STEADY"),
 	    RELAY_CLOCK_STEADY, 0);
