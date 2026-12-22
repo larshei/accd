@@ -1254,6 +1254,9 @@ struct Server {
 
 	/* timing */
 	uint64_t	tick_count;
+	uint64_t	started_ms;		/* mono_ms at server_init: the
+						 * console's timestampMS counts
+						 * from here */
 	uint64_t	session_start_ms;
 
 	/*
