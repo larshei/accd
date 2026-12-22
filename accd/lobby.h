@@ -72,7 +72,7 @@ struct LobbyClient {
 	int		session_dirty;		/* need to push session phase */
 	int		link_lost;		/* a send failed, drop the link */
 	uint8_t		last_driver_count;
-	uint8_t		last_session_type;
+	uint8_t		last_session_index;	/* in the weekend's list */
 	uint8_t		last_session_phase;
 	int16_t		last_session_time_s;
 	uint64_t	last_session_update_ms;
