@@ -211,6 +211,7 @@ UNITTESTS =	tests/test_bdr \
 		tests/test_relay_clock \
 		tests/test_quali_overtime \
 		tests/test_results_dump \
+		tests/test_session_advance \
 		tests/test_standings
 TESTOBJS =	${OBJS:main.o=}
 UNITTEST_LINK =	OPTLIBS=$$(${ACCD_OPTLIBS}); \
@@ -262,6 +263,9 @@ tests/test_quali_overtime: tests/test_quali_overtime.c ${TESTOBJS}
 tests/test_results_dump: tests/test_results_dump.c ${TESTOBJS}
 	@${UNITTEST_LINK}
 
+tests/test_session_advance: tests/test_session_advance.c ${TESTOBJS}
+	@${UNITTEST_LINK}
+
 tests/test_standings: tests/test_standings.c ${TESTOBJS}
 	@${UNITTEST_LINK}
 
@@ -293,6 +297,7 @@ test: ${PROG} ${UNITTESTS}
 	tests/test_relay_clock
 	tests/test_quali_overtime
 	tests/test_results_dump
+	tests/test_session_advance
 	tests/test_standings
 	python3 tests/smoke_bdr.py
 	python3 tests/smoke_car_reuse.py
