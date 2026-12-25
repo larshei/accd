@@ -58,6 +58,7 @@
 #include <sys/socket.h>
 
 #include "bcast.h"
+#include "bdr.h"
 #include "chat.h"
 #include "ratings.h"
 #include "handshake.h"
@@ -649,6 +650,7 @@ broadcast_leaderboard_if_changed(struct Server *s)
 	(void)leaderboard_update_cache(s, bb.data, bb.wpos);
 
 	(void)bcast_all(s, bb.data, bb.wpos, BCAST_EXCEPT_NONE);
+	bdr_penalties(s);
 	log_info("Updated leaderboard for %d clients", s->nconns);
 	/*
 	 * accweb regex: ^Updated leaderboard for \d+ clients
@@ -704,6 +706,7 @@ broadcast_leaderboard_force(struct Server *s)
 
 	(void)leaderboard_update_cache(s, bb.data, bb.wpos);
 	(void)bcast_all(s, bb.data, bb.wpos, BCAST_EXCEPT_NONE);
+	bdr_penalties(s);
 	emitted = 1;
 done:
 	bb_free(&bb);

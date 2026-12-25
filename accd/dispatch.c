@@ -44,6 +44,7 @@
 #include <time.h>
 
 #include "bcast.h"
+#include "bdr.h"
 #include "dispatch.h"
 #include "handlers.h"
 #include "handshake.h"
@@ -463,6 +464,16 @@ dispatch_udp(struct Server *s, const struct sockaddr_in *peer,
 		now_ms = (uint32_t)mono_ms();
 		rtt = now_ms - pong_srv_ts;
 		/*
+		 * The driver's round trip for the agent (0xf0), raw, before
+		 * the spike clamp below, and only for an answer to the
+		 * keepalive sent last, as the hook measured it.
+		 */
+		if (len >= 11 && pc->car_id >= 0 &&
+		    pc->car_id < ACC_MAX_CARS && s->cars[pc->car_id].used &&
+		    pong_srv_ts == (uint32_t)pc->last_keepalive_ms)
+			bdr_ping(pc->conn_id, s->cars[pc->car_id].car_id,
+			    pong_srv_ts, rtt, pong_client_ts);
+		/*
 		 * No 5000 ms cap: kunos's FUN_1400420e0 uses the raw
 		 * (now - srv_ts) sample; only the avg*3 spike clamp below
 		 * bounds an outlier, and the windowed mean dilutes it.
@@ -633,6 +644,9 @@ dispatch_udp(struct Server *s, const struct sockaddr_in *peer,
 			return;
 		if (c != NULL)
 			c->peer = *peer;
+		/* Every position a driver's game sends, for the agent. */
+		if (c != NULL && c->state == CONN_AUTH && !c->is_smpr)
+			bdr_position(buf, len);
 		if (c != NULL && c->hellbanned) {
 			/*
 			 * Shadow-banned: don't process or relay the car

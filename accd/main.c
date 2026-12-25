@@ -67,6 +67,7 @@
 #include "console.h"
 #include "dispatch.h"
 #include "bcast.h"
+#include "bdr.h"
 #include "chat.h"
 #include "io.h"
 #include "lan.h"
@@ -452,7 +453,13 @@ main(int argc, char **argv)
 	if (srv.lan_discovery)
 		(void)lan_open(&srv.lan_fd);
 
-	sandbox_apply(srv.cfg_dir, "results");
+	/*
+	 * The agent's outputs (bdr.c): the events file and the positions
+	 * socket open before the sandbox; the commands file, which the
+	 * agent may make later, stays readable under it.
+	 */
+	bdr_init();
+	sandbox_apply(srv.cfg_dir, "results", bdr_commands_path());
 
 	console_init();
 
@@ -699,6 +706,7 @@ main(int argc, char **argv)
 				float frac;
 
 				tick_run(&srv);
+				bdr_tick(&srv);
 				/*
 				 * Sample CPU load = tick_run work / tick interval
 				 * for the 0x14 keepalive bytes 11/12 (avg/max CPU

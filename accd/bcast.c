@@ -40,6 +40,7 @@
 #include <time.h>
 
 #include "bcast.h"
+#include "bdr.h"
 #include "io.h"
 #include "log.h"
 #include "msg.h"
@@ -104,6 +105,8 @@ conn_send_framed(struct Conn *c, const void *body, size_t len)
 	 */
 	if (c->state == CONN_DISCONNECT)
 		return -1;
+	/* Every chat line the server sends, to the agent's events. */
+	bdr_sent(body, len);
 	hdrlen = build_tcp_hdr(hdr, len);
 	total = hdrlen + len;
 	queued_before = c->tx.wpos - c->tx.rpos;

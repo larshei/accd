@@ -14,10 +14,16 @@
  *            libseccomp is too old; both are skipped under ASAN /
  *            UBSAN / TSAN builds.
  *   Others:  no-op + one log_warn line.
+ *
+ * read_path, when not NULL, is a file that must stay readable though
+ * it may not exist yet (the agent's commands file, bdr.c): unveiled
+ * "r" on OpenBSD; on Linux its directory gets a read-files-only
+ * Landlock rule, since a rule needs a path that exists.
  */
 #ifndef ACCD_SANDBOX_H
 #define ACCD_SANDBOX_H
 
-void sandbox_apply(const char *cfg_dir, const char *results_dir);
+void sandbox_apply(const char *cfg_dir, const char *results_dir,
+    const char *read_path);
 
 #endif
