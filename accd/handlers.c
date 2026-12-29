@@ -234,7 +234,7 @@ out:
 static int64_t
 client_time(const struct Conn *c, int32_t t)
 {
-	return (int64_t)t + c->clock_base_ms;
+	return (int64_t)t + client_clock_offset(c);
 }
 
 /* A car made a split, id counts those of its lap and is 0 at the line. */
@@ -266,7 +266,7 @@ static int64_t
 server_clock_ms(const struct Server *s, const struct Conn *c, int32_t t)
 {
 	int64_t now = (int64_t)(mono_ms() - s->started_ms);
-	int64_t adj = (int64_t)t + c->clock_base_ms - (int64_t)s->started_ms;
+	int64_t adj = client_time(c, t) - (int64_t)s->started_ms;
 
 	if (adj < 0)
 		return 0;

@@ -489,12 +489,86 @@ check_console_lines(void)
 	free(s);
 }
 
+/* A lap or sector a game stamps `clock`, over the connection `c`. */
+static void
+stamp(struct Server *s, struct Conn *c, uint8_t msg, int32_t clock)
+{
+	struct ByteBuf b;
+
+	bb_init(&b);
+	wr_u8(&b, msg);
+	wr_i32(&b, 100000);
+	if (msg == 0x20) {
+		wr_u8(&b, 1);
+		wr_i32(&b, clock);
+		wr_u16(&b, 0);
+		h_sector_split_bulk(s, c, b.data, b.wpos);
+	} else {
+		wr_i32(&b, clock);
+		wr_u8(&b, 0);
+		wr_u16(&b, 0);
+		wr_u8(&b, 0);
+		h_sector_split_single(s, c, b.data, b.wpos);
+	}
+	bb_free(&b);
+}
+
+/*
+ * The first car's game stood still for 24 s after its best ping, so its
+ * clock is that much behind what the ping gave. It is at the line 10 s
+ * after the second car, and stays behind it, also when its packets stop.
+ */
+static void
+check_stalled_clock(int silent)
+{
+	struct Server *s = setup();
+	struct Conn c[2];
+	int64_t now = (int64_t)mono_ms(), at[2], heard, t;
+	int64_t behind[2] = { 24000, 0 };
+	int i;
+
+	s->session_start_ms = (uint64_t)(now - 400000);
+	at[0] = now - 50;
+	at[1] = now - 10050;
+	memset(c, 0, sizeof(c));
+	for (i = 0; i < 2; i++) {
+		c[i].car_id = i;
+		c[i].conn_id = (uint16_t)i;
+		c[i].state = CONN_AUTH;
+		c[i].best_rtt_ms = 40;
+		c[i].session_clock_seen = 1;
+		c[i].clock_base_ms = now - 1000000;
+		heard = silent && i == 0 ? now - 8000 : now;
+		for (t = heard - 3000; t <= heard; t += 55)
+			relay_clock_note(&c[i], (uint32_t)(t - 20 -
+			    c[i].clock_base_ms - behind[i]), (uint64_t)t);
+	}
+	for (i = 1; i >= 0; i--) {
+		int32_t clock = (int32_t)(at[i] - c[i].clock_base_ms -
+		    behind[i]);
+
+		stamp(s, &c[i], 0x20, clock - 30000);
+		stamp(s, &c[i], 0x21, clock);
+	}
+	expect(s->cars[0].race.lap_count == 4 &&
+	    s->cars[1].race.lap_count == 4, "laps not counted");
+	expect(s->cars[1].race.position == 1,
+	    "car with a stalled clock in front of the one that beat it");
+	expect(labs((long)(s->cars[0].race.last_split_ms -
+	    s->cars[1].race.last_split_ms) - 10000) <= 5,
+	    "gap at the line not the 10 s it was");
+	server_free(s);
+	free(s);
+}
+
 int
 main(void)
 {
 	check_console_clock();
 	check_console_lines();
 	check_live_order();
+	check_stalled_clock(0);
+	check_stalled_clock(1);
 	check_boundaries();
 	check_before_green();
 	check_formation_lap(0);

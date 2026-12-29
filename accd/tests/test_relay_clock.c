@@ -69,6 +69,20 @@ main(void)
 	arrive(a, t + 610, 240000, 20);
 	expect("one stamp ahead", relay_clock_delta(a, b, t + 630), -237000, 0);
 
+	/* Before any packet a's clock is where the handshake put it. */
+	memset(a, 0, sizeof(*a));
+	a->clock_base_ms = 777;
+	a->best_rtt_ms = a->avg_rtt_ms = 40;
+	expect("offset, none yet", (long)client_clock_offset(a), 777, 0);
+	/* 10 s behind, one packet late; then its game stands still for 24 s. */
+	for (t = 2000000; t < 2003000; t += 55)
+		arrive(a, t, 10000, 20);
+	arrive(a, t, 10000, 400);
+	expect("offset", (long)client_clock_offset(a), 10000, 0);
+	for (t = 2027000; t < 2030000; t += 55)
+		arrive(a, t, 34000, 20);
+	expect("offset after a stall", (long)client_clock_offset(a), 34000, 0);
+
 	if (!failed)
 		printf("test_relay_clock: ok\n");
 	return failed;

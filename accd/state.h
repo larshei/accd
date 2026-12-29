@@ -825,10 +825,9 @@ struct Conn {
 						 * FUN_1400420e0 relatches); we keep
 						 * one, seeded like the former and
 						 * refreshed like the latter.
-						 * It is not tied to phase_started_ms,
-						 * so a crossing time derived from
-						 * it survives phase and session
-						 * boundaries. */
+						 * Crossing times use it only until
+						 * the first UDP packet, then
+						 * client_clock_offset(). */
 	uint32_t	best_rtt_ms;		/* lowest pong RTT seen so far */
 	uint32_t	pong_threshold_ms;	/* 0x28 re-emit threshold: reset to
 						 * avg_rtt after each ring update
@@ -1325,6 +1324,7 @@ void	track_random_pick(struct Server *s);
 
 /* relay_clock.c: a relayed timestamp in the receiver's clock. */
 void	relay_clock_note(struct Conn *c, uint32_t client_ts, uint64_t now_ms);
+int64_t	client_clock_offset(const struct Conn *c);
 int32_t	relay_clock_delta(const struct Conn *sender, const struct Conn *peer,
 	    uint64_t now_ms);
 

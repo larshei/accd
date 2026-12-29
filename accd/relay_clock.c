@@ -21,6 +21,9 @@
  * stamp had put it ahead.  What came before says nothing about it then,
  * and its smaller offsets would hold for the whole window.
  *
+ * The times of laps and splits are put on the server's clock with the same
+ * offset (client_clock_offset).
+ *
  * A race replayed against the stock server gives the same delta within
  * 1 ms (median) and 4 ms (90th percentile).
  */
@@ -73,6 +76,29 @@ clock_offset(const struct Conn *c, uint64_t now_ms, int64_t *out)
 	if (found)
 		*out -= (int64_t)(c->best_rtt_ms / 2);
 	return found;
+}
+
+/*
+ * What c's clock is behind the server's: add it to a time its game sent.
+ * From the last seconds it was heard in, so a game that stood still for a
+ * while, its clock with it, is placed right again after them.  The base of
+ * the best ping (clock_base_ms) keeps the offset from before for as long
+ * as no better ping comes, and dates all that follows too early: a car was
+ * given 24 s in a race that way.  Good until the first packet, though.
+ */
+int64_t
+client_clock_offset(const struct Conn *c)
+{
+	uint64_t last = 0;
+	int64_t off;
+	int i;
+
+	for (i = 0; i < RELAY_OFF_SLOTS; i++)
+		if (c->relay_off_sec[i] > last)
+			last = c->relay_off_sec[i];
+	if (last != 0 && clock_offset(c, (last - 1) * 1000, &off))
+		return off;
+	return c->clock_base_ms;
 }
 
 int32_t
